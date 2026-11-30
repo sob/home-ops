@@ -80,8 +80,20 @@ spec:
               tag: 1.43.5.11079@sha256:06ef0fc23e9af9bbaf284c3f27972f94e703d13d6f745edeb6818fcbebf6c673
             env:
               TZ: America/Chicago
-              PLEX_ADVERTISE_URL: https://plex.${SECRET_DOMAIN}:443,http://${SECRET_VIP_PLEX}:32400
-              PLEX_NO_AUTH_NETWORKS: ${SECRET_CIDR},10.244.0.0/16,10.43.0.0/12
+              # Remote clients reach Plex on the forwarded port 32400 (Plex
+              # adds the public address itself), never through the Cloudflare
+              # tunnel: video through a tunnel is throttled and against
+              # Cloudflare's terms. The LB address is for LAN clients.
+              PLEX_ADVERTISE_URL: http://${SECRET_VIP_PLEX}:32400
+              # LAN, plus pods: LAN clients using the internal gateway arrive
+              # from an Envoy pod address.
+              PLEX_NO_AUTH_NETWORKS: ${SECRET_CIDR},10.42.0.0/16
+              # Same set for bandwidth: without the pod range, LAN clients on
+              # the internal gateway were treated as remote and transcoded.
+              PLEX_PREFERENCE_LAN_NETWORKS: LanNetworksBandwidth=${SECRET_CIDR},10.42.0.0/16
+              # Limit remote streams to 12 Mbps (1080p). Remote players then
+              # get a hardware transcode instead of a 15-25 Mbps 4K remux.
+              PLEX_PREFERENCE_WAN_STREAM_LIMIT: WanPerStreamMaxUploadRate=12000
             probes:
               liveness: &probes
                 enabled: true
@@ -215,15 +227,11 @@ spec:
           http:
             port: 32400
     # No serviceMonitor: Plex serves no unauthenticated /metrics (needs an X-Plex-Token).
+    # LAN only. Remote clients use the direct connection (see PLEX_ADVERTISE_URL).
     route:
       app:
         enabled: true
-        annotations:
-          external-dns.alpha.kubernetes.io/is-public: "true"
         parentRefs:
-          - name: external-gateway
-            namespace: network
-            sectionName: https-56kbps
           - name: internal-gateway
             namespace: network
             sectionName: https-56kbps
