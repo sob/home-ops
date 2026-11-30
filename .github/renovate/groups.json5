@@ -210,7 +210,10 @@
       "group": {
         "commitMessageTopic": "Intel device plugins"
       },
-      "separateMinorPatch": true
+      "separateMinorPatch": true,
+      // 0.37.2's GPU plugin registers no devices, so nothing can get a GPU
+      // (intel/intel-device-plugins-for-kubernetes#2416). Drop once fixed.
+      "allowedVersions": "!/^0\\.37\\.2$/"
     },
     {
       "description": "Talos Group",
